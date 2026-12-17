@@ -2,24 +2,20 @@ const mongoose = require("mongoose");
 const validator = require("validator");
 const clothingItems = require("../models/clothingItems");
 const {
+  OK,
+  CREATED,
   BAD_REQUEST,
-  NOT_FOUND,
   FORBIDDEN,
-  INTERNAL_SERVER_ERROR,
+  BadRequestError,
 } = require("../utils/errors");
 
-module.exports.getClothingItems = (req, res) =>
+module.exports.getClothingItems = (req, res, next) =>
   clothingItems
     .find({})
     .then((items) => res.send(items))
-    .catch((err) => {
-      console.error(err);
-      return res
-        .status(INTERNAL_SERVER_ERROR)
-        .send({ message: "An error has occurred on the server." });
-    });
+    .catch((err) =>  next(err));
 
-module.exports.createClothingItems = (req, res) => {
+module.exports.createClothingItems = (req, res, next) => {
   const { name, weather, imageUrl } = req.body || {};
 
   if (
@@ -42,21 +38,11 @@ module.exports.createClothingItems = (req, res) => {
       imageUrl,
       owner: req.user._id,
     })
-    .then((item) => res.status(201).send(item))
-    .catch((err) => {
-      console.error(err);
-      if (err.name === "ValidationError") {
-        return res
-        .status(BAD_REQUEST).
-        send({ message: "Invalid item data" });
-      }
-      return res
-      .status(INTERNAL_SERVER_ERROR)
-      .send({ message: "An error has occurred on the server." });
-    });
+    .then((item) => res.status(CREATED).send(item))
+    .catch((err) => next());
 };
 
-module.exports.deleteClothingItems = (req, res) => {
+module.exports.deleteClothingItems = (req, res, next) => {
   if (!mongoose.isValidObjectId(req.params.itemId)) {
     return res.status(BAD_REQUEST).send({ message: "Invalid item ID" });
   }
@@ -73,23 +59,18 @@ module.exports.deleteClothingItems = (req, res) => {
 
       return clothingItems
         .findByIdAndDelete(item._id)
-        .then((deletedItem) => res.status(200).send(deletedItem));
+        .then((deletedItem) => res.status(OK).send(deletedItem));
     })
     .catch((err) => {
-      console.error(err);
-      if (err.name === "DocumentNotFoundError") {
-        return res.status(NOT_FOUND).send({ message: "Item not found" });
+      if (err.name == "CastError") {
+        next(new BadRequestError("This id string is in an invalid format"))
+      } else {
+        next(err)
       }
-      if (err.name === "CastError") {
-        return res.status(BAD_REQUEST).send({ message: "Invalid item ID" });
-      }
-      return res
-        .status(INTERNAL_SERVER_ERROR)
-        .send({ message: "An error has occurred on the server." });
     });
 };
 
-module.exports.likeClothingItems = (req, res) => {
+module.exports.likeClothingItems = (req, res, next) => {
   if (!mongoose.isValidObjectId(req.params.itemId)) {
     return res.status(BAD_REQUEST).send({ message: "Invalid item ID" });
   }
@@ -97,28 +78,24 @@ module.exports.likeClothingItems = (req, res) => {
     return res.status(BAD_REQUEST).send({ message: "Invalid user ID" });
   }
 
-  return clothingItems.findByIdAndUpdate(
-    req.params.itemId,
-    { $addToSet: { likes: req.user._id } },
-    { new: true }
-  )
+  return clothingItems
+    .findByIdAndUpdate(
+      req.params.itemId,
+      { $addToSet: { likes: req.user._id } },
+      { new: true }
+    )
     .orFail()
-    .then((item) => res.status(200).send(item))
+    .then((item) => res.status(OK).send(item))
     .catch((err) => {
-      console.error(err);
-      if (err.name === "DocumentNotFoundError") {
-        return res.status(NOT_FOUND).send({ message: "Item not found" });
-      }
       if (err.name === "CastError") {
-        return res.status(BAD_REQUEST).send({ message: "Invalid item ID" });
+        next(new BadRequestError("This id string is in an invalid format"))
+      } else {
+        next(err)
       }
-      return res
-        .status(INTERNAL_SERVER_ERROR)
-        .send({ message: "An error has occurred on the server." });
     });
 };
 
-module.exports.deleteLikeClothingItems = (req, res) => {
+module.exports.deleteLikeClothingItems = (req, res, next) => {
   if (!mongoose.isValidObjectId(req.params.itemId)) {
     return res.status(BAD_REQUEST).send({ message: "Invalid item ID" });
   }
@@ -126,23 +103,19 @@ module.exports.deleteLikeClothingItems = (req, res) => {
     return res.status(BAD_REQUEST).send({ message: "Invalid user ID" });
   }
 
-  return clothingItems.findByIdAndUpdate(
-    req.params.itemId,
-    { $pull: { likes: req.user._id } },
-    { new: true }
-  )
+  return clothingItems
+    .findByIdAndUpdate(
+      req.params.itemId,
+      { $pull: { likes: req.user._id } },
+      { new: true }
+    )
     .orFail()
-    .then((item) => res.status(200).send(item))
+    .then((item) => res.status(OK).send(item))
     .catch((err) => {
-      console.error(err);
-      if (err.name === "DocumentNotFoundError") {
-        return res.status(NOT_FOUND).send({ message: "Item not found" });
-      }
       if (err.name === "CastError") {
-        return res.status(BAD_REQUEST).send({ message: "Invalid item ID" });
+        next(new BadRequestError("This id string is in an invalid format"))
+      } else {
+        next(err)
       }
-      return res
-        .status(INTERNAL_SERVER_ERROR)
-        .send({ message: "An error has occurred on the server." });
     });
 };

@@ -6,31 +6,24 @@ const { JWT_SECRET } = require("../utils/config");
 const {
   CREATED,
   BAD_REQUEST,
-  UNAUTHORIZED,
-  NOT_FOUND,
   CONFLICT,
-  INTERNAL_SERVER_ERROR,
-  MONGO_DUPLICATE_KEY
+  UnauthorizedError,
+  NotFoundError,
 } = require("../utils/errors");
 
-module.exports.getCurrentUser = (req, res) =>
+module.exports.getCurrentUser = (req, res, next) =>
   User.findById(req.user._id)
     .orFail()
     .then((user) => res.send(user))
     .catch((err) => {
-      console.error(err);
-      if (err.name === "DocumentNotFoundError") {
-        return res.status(NOT_FOUND).send({ message: "User not found" });
-      }
       if (err.name === "CastError") {
-        return res.status(BAD_REQUEST).send({ message: "Invalid user ID" });
+        next(new NotFoundError("Sorry, this user does not exist"))
+      } else {
+        next(err)
       }
-      return res
-        .status(INTERNAL_SERVER_ERROR)
-        .send({ message: "An error has occurred on the server." });
     });
 
-module.exports.updateCurrentUser = (req, res) => {
+module.exports.updateCurrentUser = (req, res, next) => {
   const { name, avatar } = req.body || {};
   const update = {};
 
@@ -51,23 +44,15 @@ module.exports.updateCurrentUser = (req, res) => {
     .orFail()
     .then((user) => res.send(user))
     .catch((err) => {
-      console.error(err);
-      if (err.name === "DocumentNotFoundError") {
-        return res.status(NOT_FOUND).send({ message: "User not found" });
-      }
-      if (err.name === "ValidationError") {
-        return res.status(BAD_REQUEST).send({ message: "Invalid user data" });
-      }
       if (err.name === "CastError") {
-        return res.status(BAD_REQUEST).send({ message: "Invalid user ID" });
+        next(new UnauthorizedError("You are not authorized to update this information"))
+      } else {
+        next(err)
       }
-      return res
-        .status(INTERNAL_SERVER_ERROR)
-        .send({ message: "An error has occurred on the server." });
     });
 };
 
-module.exports.createUser = async (req, res) => {
+module.exports.createUser = async (req, res, next) => {
   const { name, avatar, email, password } = req.body || {};
 
   if (
@@ -105,20 +90,11 @@ module.exports.createUser = async (req, res) => {
     delete userData.password;
     return res.status(CREATED).send(userData);
   } catch (err) {
-    console.error(err);
-    if (err.code === MONGO_DUPLICATE_KEY) {
-      return res.status(CONFLICT).send({ message: "Email already exists" });
-    }
-    if (err.name === "ValidationError") {
-      return res.status(BAD_REQUEST).send({ message: "Invalid user data" });
-    }
-    return res
-      .status(INTERNAL_SERVER_ERROR)
-      .send({ message: "An error has occurred on the server." });
+    return next(err);
   }
 };
 
-module.exports.login = (req, res) => {
+module.exports.login = (req, res, next) => {
   const { email, password } = req.body || {};
 
   if (
@@ -143,13 +119,5 @@ module.exports.login = (req, res) => {
       });
       return res.send({ token });
     })
-    .catch((err) => {
-      if (err.statusCode === UNAUTHORIZED) {
-        return res.status(UNAUTHORIZED).send({ message: "Invalid email or password" });
-      }
-      console.error(err);
-      return res
-        .status(INTERNAL_SERVER_ERROR)
-        .send({ message: "An error has occurred on the server." });
-    });
+    .catch((err) => next(err));
 };
